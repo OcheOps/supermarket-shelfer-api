@@ -1,0 +1,852 @@
+openapi: 3.0.3
+info:
+  title: Supermarket Shelfer OS API
+  description: Cloud backend API for the Supermarket Shelfer OS retail platform.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8080
+    description: Local development
+
+tags:
+  - name: Auth
+  - name: Tenants
+  - name: Users
+  - name: Branches
+  - name: Products
+  - name: Devices
+  - name: Inventory
+  - name: Sales
+  - name: Sync
+  - name: Subscription
+  - name: Events
+  - name: Health
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Health check
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Login with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessResponse"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/TokenPair"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Refresh access token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token:
+                  type: string
+      responses:
+        "200":
+          description: Token refreshed
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessResponse"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/TokenPair"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/tenants:
+    post:
+      tags: [Tenants]
+      summary: Register a new tenant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, owner_name, owner_email, owner_password]
+              properties:
+                name:
+                  type: string
+                owner_name:
+                  type: string
+                owner_email:
+                  type: string
+                  format: email
+                owner_password:
+                  type: string
+                  minLength: 8
+                tier:
+                  type: string
+                  enum: [single, multi_branch]
+                  default: single
+      responses:
+        "201":
+          description: Tenant created
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/tenants/{id}:
+    get:
+      tags: [Tenants]
+      summary: Get tenant by ID
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PathID"
+      responses:
+        "200":
+          description: Tenant found
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/users:
+    post:
+      tags: [Users]
+      summary: Create a user
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, role]
+              properties:
+                name:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+                role:
+                  type: string
+                  enum: [owner, branch_manager, cashier]
+      responses:
+        "201":
+          description: User created
+        "402":
+          $ref: "#/components/responses/SubscriptionLimit"
+    get:
+      tags: [Users]
+      summary: List users
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+        - name: include_inactive
+          in: query
+          schema:
+            type: string
+            enum: ["true", "false"]
+      responses:
+        "200":
+          description: Paginated user list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedResponse"
+
+  /api/v1/users/{id}:
+    get:
+      tags: [Users]
+      summary: Get user by ID
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PathID"
+      responses:
+        "200":
+          description: User found
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/users/{id}/role:
+    put:
+      tags: [Users]
+      summary: Update user role
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PathID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role:
+                  type: string
+                  enum: [owner, branch_manager, cashier]
+      responses:
+        "200":
+          description: Role updated
+
+  /api/v1/users/{id}/password:
+    put:
+      tags: [Users]
+      summary: Change user password
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PathID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [new_password]
+              properties:
+                new_password:
+                  type: string
+                  minLength: 8
+      responses:
+        "200":
+          description: Password changed
+
+  /api/v1/users/{id}/deactivate:
+    patch:
+      tags: [Users]
+      summary: Deactivate user
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PathID"
+      responses:
+        "200":
+          description: User deactivated
+
+  /api/v1/branches:
+    post:
+      tags: [Branches]
+      summary: Create branch
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, code]
+              properties:
+                name:
+                  type: string
+                code:
+                  type: string
+                address:
+                  type: string
+      responses:
+        "201":
+          description: Branch created
+        "402":
+          $ref: "#/components/responses/SubscriptionLimit"
+    get:
+      tags: [Branches]
+      summary: List branches
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Paginated branch list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedResponse"
+
+  /api/v1/branches/{id}:
+    get:
+      tags: [Branches]
+      summary: Get branch by ID
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PathID"
+      responses:
+        "200":
+          description: Branch found
+
+  /api/v1/branches/{id}/deactivate:
+    patch:
+      tags: [Branches]
+      summary: Deactivate branch
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PathID"
+      responses:
+        "200":
+          description: Branch deactivated
+
+  /api/v1/products:
+    post:
+      tags: [Products]
+      summary: Create product
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, sku]
+              properties:
+                name:
+                  type: string
+                sku:
+                  type: string
+                barcode:
+                  type: string
+                category:
+                  type: string
+                base_price:
+                  type: number
+                cost_price:
+                  type: number
+                reorder_level:
+                  type: integer
+      responses:
+        "201":
+          description: Product created
+    get:
+      tags: [Products]
+      summary: List products
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Paginated product list
+
+  /api/v1/products/{id}:
+    get:
+      tags: [Products]
+      summary: Get product by ID
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PathID"
+      responses:
+        "200":
+          description: Product found
+    put:
+      tags: [Products]
+      summary: Update product
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PathID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                sku:
+                  type: string
+                barcode:
+                  type: string
+                category:
+                  type: string
+                base_price:
+                  type: number
+                cost_price:
+                  type: number
+                reorder_level:
+                  type: integer
+                is_active:
+                  type: boolean
+      responses:
+        "200":
+          description: Product updated
+
+  /api/v1/products/{id}/deactivate:
+    patch:
+      tags: [Products]
+      summary: Deactivate product
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PathID"
+      responses:
+        "200":
+          description: Product deactivated
+
+  /api/v1/devices:
+    get:
+      tags: [Devices]
+      summary: List devices by branch
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: branch_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Paginated device list
+
+  /api/v1/devices/register:
+    post:
+      tags: [Devices]
+      summary: Register a device
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [branch_id, device_code]
+              properties:
+                branch_id:
+                  type: string
+                  format: uuid
+                device_code:
+                  type: string
+                app_version:
+                  type: string
+      responses:
+        "201":
+          description: Device registered
+
+  /api/v1/devices/heartbeat:
+    post:
+      tags: [Devices]
+      summary: Device heartbeat
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_code]
+              properties:
+                device_code:
+                  type: string
+                app_version:
+                  type: string
+      responses:
+        "200":
+          description: Heartbeat recorded
+
+  /api/v1/devices/{id}/deactivate:
+    patch:
+      tags: [Devices]
+      summary: Deactivate device
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PathID"
+      responses:
+        "200":
+          description: Device deactivated
+
+  /api/v1/inventory:
+    get:
+      tags: [Inventory]
+      summary: List branch inventory
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: branch_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Paginated inventory list
+
+  /api/v1/inventory/adjust:
+    post:
+      tags: [Inventory]
+      summary: Adjust inventory
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [branch_id, product_id, delta]
+              properties:
+                branch_id:
+                  type: string
+                  format: uuid
+                product_id:
+                  type: string
+                  format: uuid
+                delta:
+                  type: integer
+                  description: Positive to add, negative to deduct
+                notes:
+                  type: string
+      responses:
+        "200":
+          description: Inventory adjusted
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessResponse"
+                  - properties:
+                      data:
+                        type: object
+                        properties:
+                          quantity_on_hand:
+                            type: integer
+
+  /api/v1/sync/events:
+    post:
+      tags: [Sync]
+      summary: Ingest sync events from POS
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_id, events]
+              properties:
+                device_id:
+                  type: string
+                  format: uuid
+                events:
+                  type: array
+                  items:
+                    type: object
+                    required: [event_id, event_type, payload]
+                    properties:
+                      event_id:
+                        type: string
+                      event_type:
+                        type: string
+                        enum: [sale.created, inventory.adjusted, device.heartbeat]
+                      aggregate_type:
+                        type: string
+                      aggregate_id:
+                        type: string
+                      payload:
+                        type: object
+      responses:
+        "200":
+          description: Batch processed
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessResponse"
+                  - properties:
+                      data:
+                        type: object
+                        properties:
+                          results:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                event_id:
+                                  type: string
+                                status:
+                                  type: string
+                                  enum: [processed, failed, skipped]
+                                error:
+                                  type: string
+
+  /api/v1/sales:
+    get:
+      tags: [Sales]
+      summary: List sales
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Paginated sales list
+
+  /api/v1/reports/daily-summary:
+    get:
+      tags: [Sales]
+      summary: Daily sales summary
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Daily summary data
+
+  /api/v1/subscription:
+    get:
+      tags: [Subscription]
+      summary: Get current subscription
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Subscription details
+    put:
+      tags: [Subscription]
+      summary: Update subscription
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tier:
+                  type: string
+                  enum: [single, multi_branch]
+                status:
+                  type: string
+                  enum: [active, expired, canceled]
+      responses:
+        "200":
+          description: Subscription updated
+
+  /api/v1/events/stream:
+    get:
+      tags: [Events]
+      summary: SSE stream for real-time dashboard updates
+      description: |
+        Server-Sent Events endpoint. Events are scoped to the authenticated user's tenant.
+        Event types include: sale.created, inventory.adjusted, device.heartbeat.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: SSE stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    PathID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PerPage:
+      name: per_page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+
+  schemas:
+    SuccessResponse:
+      type: object
+      properties:
+        data:
+          type: object
+        request_id:
+          type: string
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              description: Machine-readable error code
+            message:
+              type: string
+              description: Human-readable error message
+        request_id:
+          type: string
+
+    PaginatedResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: {}
+        pagination:
+          type: object
+          properties:
+            page:
+              type: integer
+            per_page:
+              type: integer
+            total_count:
+              type: integer
+            total_pages:
+              type: integer
+        request_id:
+          type: string
+
+    TokenPair:
+      type: object
+      properties:
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: bad_request
+              message: "name and sku are required"
+            request_id: "abc-123"
+
+    Unauthorized:
+      description: Unauthorized
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: unauthorized
+              message: unauthorized
+            request_id: "abc-123"
+
+    Forbidden:
+      description: Forbidden
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: forbidden
+              message: insufficient permissions
+            request_id: "abc-123"
+
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: not_found
+              message: resource not found
+            request_id: "abc-123"
+
+    SubscriptionLimit:
+      description: Subscription limit reached
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: subscription_branch_limit_reached
+              message: subscription limit reached
+            request_id: "abc-123"

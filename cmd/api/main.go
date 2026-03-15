@@ -1,0 +1,148 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/supermarket-shelfer/shelfer-api/internal/auth"
+	"github.com/supermarket-shelfer/shelfer-api/internal/config"
+	apphttp "github.com/supermarket-shelfer/shelfer-api/internal/http"
+	"github.com/supermarket-shelfer/shelfer-api/internal/http/handlers"
+	"github.com/supermarket-shelfer/shelfer-api/internal/http/middleware"
+	"github.com/supermarket-shelfer/shelfer-api/internal/platform/db"
+	"github.com/supermarket-shelfer/shelfer-api/internal/platform/logger"
+	"github.com/supermarket-shelfer/shelfer-api/internal/repository"
+	"github.com/supermarket-shelfer/shelfer-api/internal/service"
+	"github.com/supermarket-shelfer/shelfer-api/internal/sse"
+	"github.com/supermarket-shelfer/shelfer-api/migrations"
+)
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+
+	log := logger.New(cfg.App.LogLevel)
+	slog.SetDefault(log)
+
+	log.Info("starting shelfer-api", "env", cfg.App.Env, "port", cfg.App.Port)
+
+	ctx := context.Background()
+	pool, err := db.NewPool(ctx, cfg.DB, log)
+	if err != nil {
+		return fmt.Errorf("connect db: %w", err)
+	}
+	defer pool.Close()
+
+	if cfg.App.RunMigrationsOnStart {
+		log.Info("running embedded migrations")
+		if err := db.RunEmbeddedMigrations(ctx, pool, migrations.FS, log); err != nil {
+			return fmt.Errorf("run migrations: %w", err)
+		}
+	}
+
+	txm := db.NewTxManager(pool)
+	jwtManager := auth.NewJWTManager(cfg.JWT)
+
+	// Repositories
+	tenantRepo := repository.NewTenantRepository(pool)
+	subscriptionRepo := repository.NewSubscriptionRepository(pool)
+	userRepo := repository.NewUserRepository(pool)
+	branchRepo := repository.NewBranchRepository(pool)
+	deviceRepo := repository.NewDeviceRepository(pool)
+	productRepo := repository.NewProductRepository(pool)
+	inventoryRepo := repository.NewInventoryRepository(pool)
+	saleRepo := repository.NewSaleRepository(pool)
+	syncEventRepo := repository.NewSyncEventRepository(pool)
+	auditRepo := repository.NewAuditRepository(pool)
+	refreshTokenRepo := repository.NewRefreshTokenRepository(pool)
+
+	// Services
+	auditSvc := service.NewAuditService(auditRepo, log)
+	authSvc := service.NewAuthService(userRepo, refreshTokenRepo, jwtManager, log)
+	tenantSvc := service.NewTenantService(tenantRepo, subscriptionRepo, userRepo, auditSvc, txm, log)
+	userSvc := service.NewUserService(userRepo, subscriptionRepo, auditSvc, log)
+	branchSvc := service.NewBranchService(branchRepo, subscriptionRepo, auditSvc, log)
+	deviceSvc := service.NewDeviceService(deviceRepo, branchRepo, auditSvc, log)
+	productSvc := service.NewProductService(productRepo, auditSvc, log)
+	inventorySvc := service.NewInventoryService(inventoryRepo, txm, auditSvc, log)
+	saleSvc := service.NewSaleService(saleRepo, log)
+	subscriptionSvc := service.NewSubscriptionService(subscriptionRepo, auditSvc, log)
+	sseBroker := sse.NewBroker()
+	syncSvc := service.NewSyncService(syncEventRepo, deviceRepo, txm, sseBroker, log)
+
+	h := apphttp.Handlers{
+		Auth:         handlers.NewAuthHandler(authSvc),
+		Tenant:       handlers.NewTenantHandler(tenantSvc),
+		User:         handlers.NewUserHandler(userSvc),
+		Branch:       handlers.NewBranchHandler(branchSvc),
+		Product:      handlers.NewProductHandler(productSvc),
+		Device:       handlers.NewDeviceHandler(deviceSvc),
+		Inventory:    handlers.NewInventoryHandler(inventorySvc),
+		Sale:         handlers.NewSaleHandler(saleSvc),
+		Sync:         handlers.NewSyncHandler(syncSvc),
+		Subscription: handlers.NewSubscriptionHandler(subscriptionSvc),
+		Health:       handlers.NewHealthHandler(pool),
+		SSE:          handlers.NewSSEHandler(sseBroker),
+	}
+
+	corsConfig := middleware.CORSConfig{
+		AllowedOrigins:   cfg.CORS.AllowedOrigins,
+		AllowedMethods:   cfg.CORS.AllowedMethods,
+		AllowedHeaders:   cfg.CORS.AllowedHeaders,
+		AllowCredentials: cfg.CORS.AllowCredentials,
+		MaxAge:           86400,
+	}
+
+	router := apphttp.NewRouter(h, jwtManager, corsConfig, log)
+
+	srv := &http.Server{
+		Addr:         ":" + cfg.App.Port,
+		Handler:      router,
+		ReadTimeout:  15 * time.Second,
+		WriteTimeout: 30 * time.Second,
+		IdleTimeout:  60 * time.Second,
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		log.Info("server listening", "addr", srv.Addr)
+		errCh <- srv.ListenAndServe()
+	}()
+
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+
+	select {
+	case sig := <-quit:
+		log.Info("shutdown signal received", "signal", sig)
+	case err := <-errCh:
+		if err != http.ErrServerClosed {
+			return fmt.Errorf("server error: %w", err)
+		}
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("server shutdown: %w", err)
+	}
+
+	log.Info("server stopped gracefully")
+	return nil
+}

@@ -1,0 +1,12 @@
+DROP TABLE IF EXISTS audit_logs;
+DROP TABLE IF EXISTS sync_events;
+DROP TABLE IF EXISTS sale_items;
+DROP TABLE IF EXISTS sales;
+DROP TABLE IF EXISTS inventory_movements;
+DROP TABLE IF EXISTS branch_inventory;
+DROP TABLE IF EXISTS products;
+DROP TABLE IF EXISTS devices;
+DROP TABLE IF EXISTS branches;
+DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS subscriptions;
+DROP TABLE IF EXISTS tenants;
