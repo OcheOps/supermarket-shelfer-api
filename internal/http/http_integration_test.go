@@ -20,6 +20,7 @@ import (
 	apphttp "github.com/supermarket-shelfer/shelfer-api/internal/http"
 	"github.com/supermarket-shelfer/shelfer-api/internal/http/handlers"
 	"github.com/supermarket-shelfer/shelfer-api/internal/http/middleware"
+	waprovider "github.com/supermarket-shelfer/shelfer-api/internal/integrations/whatsapp"
 	"github.com/supermarket-shelfer/shelfer-api/internal/platform/db"
 	"github.com/supermarket-shelfer/shelfer-api/internal/platform/id"
 	"github.com/supermarket-shelfer/shelfer-api/internal/platform/timeutil"
@@ -82,6 +83,11 @@ func TestMain(m *testing.M) {
 		Subscription: handlers.NewSubscriptionHandler(subscriptionSvc),
 		Health:       handlers.NewHealthHandler(pool),
 		SSE:          handlers.NewSSEHandler(sse.NewBroker()),
+		Billing:      handlers.NewBillingHandler(service.NewBillingService(repository.NewPaymentRequestRepository(pool), repository.NewSubscriptionRepository(pool), auditSvc, txm, testLog)),
+		Admin:        handlers.NewAdminHandler(service.NewAdminService(repository.NewAdminRepository(pool), testLog)),
+		Onboarding:   handlers.NewOnboardingHandler(service.NewOnboardingService(repository.NewOnboardingRepository(pool), auditSvc, testLog)),
+		Import:       handlers.NewImportHandler(service.NewImportService(repository.NewImportJobRepository(pool), repository.NewProductRepository(pool), repository.NewInventoryRepository(pool), repository.NewBranchRepository(pool), auditSvc, txm, testLog)),
+		WhatsApp:     handlers.NewWhatsAppHandler(service.NewWhatsAppService(repository.NewWhatsAppRepository(pool), waprovider.NewNoopProvider(), auditSvc, testLog)),
 	}
 
 	corsConfig := middleware.CORSConfig{

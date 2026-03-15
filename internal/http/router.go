@@ -25,6 +25,11 @@ type Handlers struct {
 	Subscription *handlers.SubscriptionHandler
 	Health       *handlers.HealthHandler
 	SSE          *handlers.SSEHandler
+	Billing      *handlers.BillingHandler
+	Admin        *handlers.AdminHandler
+	Onboarding   *handlers.OnboardingHandler
+	Import       *handlers.ImportHandler
+	WhatsApp     *handlers.WhatsAppHandler
 }
 
 func NewRouter(h Handlers, jwtManager *auth.JWTManager, corsConfig middleware.CORSConfig, log *slog.Logger) http.Handler {
@@ -100,8 +105,6 @@ func NewRouter(h Handlers, jwtManager *auth.JWTManager, corsConfig middleware.CO
 			})
 
 			r.Post("/sync/events", h.Sync.IngestEvents)
-
-			// SSE stream for real-time dashboard updates
 			r.Get("/events/stream", h.SSE.Stream)
 
 			r.Get("/sales", h.Sale.List)
@@ -113,6 +116,74 @@ func NewRouter(h Handlers, jwtManager *auth.JWTManager, corsConfig middleware.CO
 					r.Use(middleware.RequireRole(domain.RoleSuperAdmin, domain.RoleOwner))
 					r.Put("/", h.Subscription.Update)
 				})
+			})
+
+			// Onboarding
+			r.Route("/onboarding", func(r chi.Router) {
+				r.Use(middleware.RequireRole(domain.RoleSuperAdmin, domain.RoleOwner, domain.RoleBranchManager))
+				r.Get("/", h.Onboarding.GetSummary)
+				r.Put("/business-profile", h.Onboarding.UpdateBusinessProfile)
+				r.Post("/recalculate", h.Onboarding.Recalculate)
+			})
+
+			// Imports
+			r.Route("/imports", func(r chi.Router) {
+				r.Use(middleware.RequireRole(domain.RoleSuperAdmin, domain.RoleOwner, domain.RoleBranchManager))
+				r.Post("/products", h.Import.Upload)
+				r.Get("/", h.Import.ListJobs)
+				r.Get("/{id}", h.Import.GetJob)
+				r.Get("/{id}/rows", h.Import.GetRows)
+				r.Post("/{id}/commit", h.Import.Commit)
+			})
+
+			// WhatsApp
+			r.Route("/whatsapp", func(r chi.Router) {
+				r.Use(middleware.RequireRole(domain.RoleSuperAdmin, domain.RoleOwner))
+				r.Get("/config", h.WhatsApp.GetConfig)
+				r.Put("/config", h.WhatsApp.UpdateConfig)
+				r.Post("/recipients", h.WhatsApp.AddRecipient)
+				r.Get("/recipients", h.WhatsApp.ListRecipients)
+				r.Put("/recipients/{id}", h.WhatsApp.UpdateRecipient)
+				r.Patch("/recipients/{id}/deactivate", h.WhatsApp.DeactivateRecipient)
+				r.Put("/report-settings", h.WhatsApp.UpdateReportSettings)
+				r.Post("/test-send", h.WhatsApp.TestSend)
+			})
+
+			// Billing - owner endpoints
+			r.Route("/billing/requests", func(r chi.Router) {
+				r.Use(middleware.RequireRole(domain.RoleSuperAdmin, domain.RoleOwner))
+				r.Post("/", h.Billing.CreateRequest)
+				r.Get("/", h.Billing.ListTenantRequests)
+				r.Get("/{id}", h.Billing.GetTenantRequest)
+			})
+
+			// Admin - superadmin only
+			r.Route("/admin", func(r chi.Router) {
+				r.Use(middleware.RequireRole(domain.RoleSuperAdmin))
+
+				r.Get("/overview", h.Admin.Overview)
+				r.Get("/tenants", h.Admin.ListTenants)
+				r.Get("/tenants/{id}", h.Admin.GetTenantDetail)
+				r.Get("/devices", h.Admin.ListDevices)
+				r.Get("/sync-events", h.Admin.ListSyncEvents)
+
+				r.Get("/onboarding/summary", h.Onboarding.AdminSummary)
+				r.Get("/tenants/{id}/onboarding", h.Onboarding.AdminTenantOnboarding)
+
+				r.Get("/imports", h.Import.AdminListJobs)
+				r.Get("/imports/{id}", h.Import.AdminGetJob)
+
+				r.Get("/whatsapp/configs", h.WhatsApp.AdminListConfigs)
+				r.Get("/whatsapp/messages", h.WhatsApp.AdminListMessages)
+
+				r.Route("/billing/requests", func(r chi.Router) {
+					r.Get("/", h.Billing.AdminListRequests)
+					r.Get("/{id}", h.Billing.AdminGetRequest)
+					r.Patch("/{id}/mark-paid", h.Billing.AdminMarkPaid)
+					r.Patch("/{id}/reject", h.Billing.AdminReject)
+				})
+
+				r.Patch("/subscriptions/{tenant_id}/deactivate", h.Billing.AdminDeactivateSubscription)
 			})
 		})
 	})

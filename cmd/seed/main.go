@@ -41,6 +41,16 @@ func run() error {
 	fmt.Println("=== Supermarket Shelfer OS - Demo Seed ===")
 	fmt.Println()
 
+	// Super admin
+	sa, err := seedSuperAdmin(ctx, pool)
+	if err != nil {
+		return fmt.Errorf("seed super admin: %w", err)
+	}
+	if sa != nil {
+		fmt.Println("  Super Admin")
+		fmt.Printf("    Login: %s / %s\n\n", sa.email, sa.password)
+	}
+
 	// Tenant 1: Single branch
 	t1, err := seedTenant(ctx, pool, tenantSpec{
 		name:       "Pick and Pay Demo Single",
@@ -258,6 +268,63 @@ func seedTenant(ctx context.Context, pool *pgxpool.Pool, spec tenantSpec) (*tena
 	}
 
 	return &tenantResult{tenantID: tenantID, ownerEmail: spec.ownerEmail, password: password}, nil
+}
+
+type superAdminResult struct {
+	email    string
+	password string
+}
+
+func seedSuperAdmin(ctx context.Context, pool *pgxpool.Pool) (*superAdminResult, error) {
+	email := "admin@shelfer.io"
+	password := "admin1234"
+
+	// Idempotency check
+	var exists bool
+	pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE email = $1)`, email).Scan(&exists)
+	if exists {
+		fmt.Printf("  [skip] super admin %q already exists\n\n", email)
+		return nil, nil
+	}
+
+	now := timeutil.Now()
+
+	// Create a platform tenant for the super admin
+	platformTenantID := id.New()
+	tenantRepo := repository.NewTenantRepository(pool)
+	if err := tenantRepo.Create(ctx, &domain.Tenant{
+		ID: platformTenantID, Name: "Shelfer Platform", CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		return nil, fmt.Errorf("create platform tenant: %w", err)
+	}
+
+	// Subscription for the platform tenant
+	featJSON, _ := json.Marshal(map[string]bool{
+		"whatsapp_summary": true, "advanced_reports": true,
+		"branch_comparison": true, "cross_branch_search": true,
+	})
+	pool.Exec(ctx,
+		`INSERT INTO subscriptions (id, tenant_id, tier, status, max_branches, max_users, features_json, created_at, updated_at)
+		 VALUES ($1, $2, 'multi_branch', 'active', 100, 100, $3, $4, $5)`,
+		id.New(), platformTenantID, featJSON, now, now,
+	)
+
+	// Super admin user
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		return nil, fmt.Errorf("hash password: %w", err)
+	}
+
+	userRepo := repository.NewUserRepository(pool)
+	if err := userRepo.Create(ctx, &domain.User{
+		ID: id.New(), TenantID: platformTenantID, Name: "Super Admin",
+		Email: email, PasswordHash: hash, Role: domain.RoleSuperAdmin,
+		IsActive: true, CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		return nil, fmt.Errorf("create super admin: %w", err)
+	}
+
+	return &superAdminResult{email: email, password: password}, nil
 }
 
 func printTenantInfo(label string, tr *tenantResult) {

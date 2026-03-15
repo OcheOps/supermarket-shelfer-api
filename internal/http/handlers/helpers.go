@@ -53,6 +53,14 @@ func handleServiceError(w http.ResponseWriter, err error) {
 		response.Err(w, http.StatusPaymentRequired, types.CodeSubscriptionBranchLimit, "subscription limit reached")
 	case errors.Is(err, types.ErrInvalidInput):
 		response.Err(w, http.StatusBadRequest, types.CodeBadRequest, err.Error())
+	case errors.Is(err, types.ErrPaymentRequestPending):
+		response.Err(w, http.StatusConflict, types.CodePaymentRequestPending, "a payment request of this type is already pending")
+	case errors.Is(err, types.ErrInvalidRequestType):
+		response.Err(w, http.StatusBadRequest, types.CodeInvalidRequestType, "invalid request type")
+	case errors.Is(err, types.ErrInvalidRequestedTier):
+		response.Err(w, http.StatusBadRequest, types.CodeInvalidRequestedTier, "invalid requested tier")
+	case errors.Is(err, types.ErrBillingActionBlocked):
+		response.Err(w, http.StatusUnprocessableEntity, types.CodeBillingActionBlocked, "this billing action is not allowed")
 	default:
 		var ve types.ValidationErrors
 		if errors.As(err, &ve) {

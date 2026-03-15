@@ -15,6 +15,7 @@ import (
 	apphttp "github.com/supermarket-shelfer/shelfer-api/internal/http"
 	"github.com/supermarket-shelfer/shelfer-api/internal/http/handlers"
 	"github.com/supermarket-shelfer/shelfer-api/internal/http/middleware"
+	waprovider "github.com/supermarket-shelfer/shelfer-api/internal/integrations/whatsapp"
 	"github.com/supermarket-shelfer/shelfer-api/internal/platform/db"
 	"github.com/supermarket-shelfer/shelfer-api/internal/platform/logger"
 	"github.com/supermarket-shelfer/shelfer-api/internal/repository"
@@ -38,7 +39,6 @@ func run() error {
 
 	log := logger.New(cfg.App.LogLevel)
 	slog.SetDefault(log)
-
 	log.Info("starting shelfer-api", "env", cfg.App.Env, "port", cfg.App.Port)
 
 	ctx := context.Background()
@@ -70,6 +70,11 @@ func run() error {
 	syncEventRepo := repository.NewSyncEventRepository(pool)
 	auditRepo := repository.NewAuditRepository(pool)
 	refreshTokenRepo := repository.NewRefreshTokenRepository(pool)
+	paymentRequestRepo := repository.NewPaymentRequestRepository(pool)
+	adminRepo := repository.NewAdminRepository(pool)
+	onboardingRepo := repository.NewOnboardingRepository(pool)
+	importRepo := repository.NewImportJobRepository(pool)
+	whatsappRepo := repository.NewWhatsAppRepository(pool)
 
 	// Services
 	auditSvc := service.NewAuditService(auditRepo, log)
@@ -84,6 +89,12 @@ func run() error {
 	subscriptionSvc := service.NewSubscriptionService(subscriptionRepo, auditSvc, log)
 	sseBroker := sse.NewBroker()
 	syncSvc := service.NewSyncService(syncEventRepo, deviceRepo, txm, sseBroker, log)
+	billingSvc := service.NewBillingService(paymentRequestRepo, subscriptionRepo, auditSvc, txm, log)
+	adminSvc := service.NewAdminService(adminRepo, log)
+	onboardingSvc := service.NewOnboardingService(onboardingRepo, auditSvc, log)
+	importSvc := service.NewImportService(importRepo, productRepo, inventoryRepo, branchRepo, auditSvc, txm, log)
+	waProvider := waprovider.NewNoopProvider()
+	whatsappSvc := service.NewWhatsAppService(whatsappRepo, waProvider, auditSvc, log)
 
 	h := apphttp.Handlers{
 		Auth:         handlers.NewAuthHandler(authSvc),
@@ -98,6 +109,11 @@ func run() error {
 		Subscription: handlers.NewSubscriptionHandler(subscriptionSvc),
 		Health:       handlers.NewHealthHandler(pool),
 		SSE:          handlers.NewSSEHandler(sseBroker),
+		Billing:      handlers.NewBillingHandler(billingSvc),
+		Admin:        handlers.NewAdminHandler(adminSvc),
+		Onboarding:   handlers.NewOnboardingHandler(onboardingSvc),
+		Import:       handlers.NewImportHandler(importSvc),
+		WhatsApp:     handlers.NewWhatsAppHandler(whatsappSvc),
 	}
 
 	corsConfig := middleware.CORSConfig{
