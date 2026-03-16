@@ -107,6 +107,10 @@ func (s *ProductService) List(ctx context.Context, tenantID uuid.UUID, activeOnl
 	return s.products.ListByTenant(ctx, tenantID, activeOnly, params)
 }
 
+func (s *ProductService) ListFiltered(ctx context.Context, tenantID uuid.UUID, search, updatedSince string, activeOnly bool, params types.PaginationParams) ([]domain.Product, int, error) {
+	return s.products.ListByTenantFiltered(ctx, tenantID, search, updatedSince, activeOnly, params)
+}
+
 func (s *ProductService) Deactivate(ctx context.Context, tenantID, actorID, productID uuid.UUID) error {
 	if err := s.products.Deactivate(ctx, tenantID, productID); err != nil {
 		return err

@@ -75,6 +75,7 @@ func run() error {
 	onboardingRepo := repository.NewOnboardingRepository(pool)
 	importRepo := repository.NewImportJobRepository(pool)
 	whatsappRepo := repository.NewWhatsAppRepository(pool)
+	insightsRepo := repository.NewInsightsRepository(pool)
 
 	// Services
 	auditSvc := service.NewAuditService(auditRepo, log)
@@ -95,6 +96,7 @@ func run() error {
 	importSvc := service.NewImportService(importRepo, productRepo, inventoryRepo, branchRepo, auditSvc, txm, log)
 	waProvider := waprovider.NewNoopProvider()
 	whatsappSvc := service.NewWhatsAppService(whatsappRepo, waProvider, auditSvc, log)
+	insightsSvc := service.NewInsightsService(insightsRepo, log)
 
 	h := apphttp.Handlers{
 		Auth:         handlers.NewAuthHandler(authSvc),
@@ -114,6 +116,7 @@ func run() error {
 		Onboarding:   handlers.NewOnboardingHandler(onboardingSvc),
 		Import:       handlers.NewImportHandler(importSvc),
 		WhatsApp:     handlers.NewWhatsAppHandler(whatsappSvc),
+		Insights:     handlers.NewInsightsHandler(insightsSvc),
 	}
 
 	corsConfig := middleware.CORSConfig{

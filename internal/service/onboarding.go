@@ -49,6 +49,9 @@ func (s *OnboardingService) GetSummary(ctx context.Context, tenantID uuid.UUID) 
 	if err != nil {
 		return nil, err
 	}
+	if items == nil {
+		items = []domain.ChecklistItem{}
+	}
 
 	// Build readiness from checklist
 	readiness := buildReadiness(bp, items)

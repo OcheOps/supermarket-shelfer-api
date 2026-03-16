@@ -105,6 +105,51 @@ func (r *ProductRepository) ListByTenant(ctx context.Context, tenantID uuid.UUID
 	return products, total, nil
 }
 
+// ListByTenantFiltered supports search and updated_since filters.
+func (r *ProductRepository) ListByTenantFiltered(ctx context.Context, tenantID uuid.UUID, search, updatedSince string, activeOnly bool, params types.PaginationParams) ([]domain.Product, int, error) {
+	where := `WHERE tenant_id = $1`
+	args := []any{tenantID}
+	n := 2
+
+	if activeOnly {
+		where += ` AND is_active = true`
+	}
+	if search != "" {
+		where += fmt.Sprintf(` AND (name ILIKE $%d OR sku ILIKE $%d OR barcode = $%d)`, n, n, n+1)
+		args = append(args, "%"+search+"%", search)
+		n += 2
+	}
+	if updatedSince != "" {
+		where += fmt.Sprintf(` AND updated_at > $%d`, n)
+		args = append(args, updatedSince)
+		n++
+	}
+
+	var total int
+	r.db.QueryRow(ctx, `SELECT COUNT(*) FROM products `+where, args...).Scan(&total)
+
+	q := fmt.Sprintf(`SELECT id, tenant_id, sku, barcode, name, category, base_price, cost_price, reorder_level, is_active, created_at, updated_at
+		FROM products %s ORDER BY updated_at ASC LIMIT $%d OFFSET $%d`, where, n, n+1)
+	listArgs := append(args, params.Limit(), params.Offset())
+
+	rows, err := r.db.Query(ctx, q, listArgs...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list products filtered: %w", err)
+	}
+	defer rows.Close()
+
+	var products []domain.Product
+	for rows.Next() {
+		var p domain.Product
+		if err := rows.Scan(&p.ID, &p.TenantID, &p.SKU, &p.Barcode, &p.Name, &p.Category,
+			&p.BasePrice, &p.CostPrice, &p.ReorderLevel, &p.IsActive, &p.CreatedAt, &p.UpdatedAt); err != nil {
+			return nil, 0, fmt.Errorf("scan product: %w", err)
+		}
+		products = append(products, p)
+	}
+	return products, total, nil
+}
+
 func (r *ProductRepository) Deactivate(ctx context.Context, tenantID, productID uuid.UUID) error {
 	query := `UPDATE products SET is_active = false, updated_at = $1 WHERE id = $2 AND tenant_id = $3`
 	result, err := r.db.Exec(ctx, query, timeutil.Now(), productID, tenantID)

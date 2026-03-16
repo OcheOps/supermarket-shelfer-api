@@ -30,6 +30,7 @@ type Handlers struct {
 	Onboarding   *handlers.OnboardingHandler
 	Import       *handlers.ImportHandler
 	WhatsApp     *handlers.WhatsAppHandler
+	Insights     *handlers.InsightsHandler
 }
 
 func NewRouter(h Handlers, jwtManager *auth.JWTManager, corsConfig middleware.CORSConfig, log *slog.Logger) http.Handler {
@@ -117,6 +118,12 @@ func NewRouter(h Handlers, jwtManager *auth.JWTManager, corsConfig middleware.CO
 					r.Put("/", h.Subscription.Update)
 				})
 			})
+
+			// Insights
+			r.Get("/search", h.Insights.QuickSearch)
+			r.Get("/insights/low-stock", h.Insights.LowStock)
+			r.Get("/insights/dead-stock", h.Insights.DeadStock)
+			r.Get("/insights/branch-comparison", h.Insights.BranchComparison)
 
 			// Onboarding
 			r.Route("/onboarding", func(r chi.Router) {

@@ -3,6 +3,7 @@ package handlers
 import (
 	"net/http"
 
+	"github.com/supermarket-shelfer/shelfer-api/internal/domain"
 	"github.com/supermarket-shelfer/shelfer-api/internal/http/middleware"
 	"github.com/supermarket-shelfer/shelfer-api/internal/http/response"
 	"github.com/supermarket-shelfer/shelfer-api/internal/service"
@@ -88,8 +89,18 @@ func (h *ProductHandler) List(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.TenantIDFromContext(r.Context())
 	params := paginationFromRequest(r)
 	activeOnly := r.URL.Query().Get("include_inactive") != "true"
+	search := r.URL.Query().Get("search")
+	updatedSince := r.URL.Query().Get("updated_since")
 
-	products, total, err := h.productService.List(r.Context(), tenantID, activeOnly, params)
+	var products []domain.Product
+	var total int
+	var err error
+
+	if search != "" || updatedSince != "" {
+		products, total, err = h.productService.ListFiltered(r.Context(), tenantID, search, updatedSince, activeOnly, params)
+	} else {
+		products, total, err = h.productService.List(r.Context(), tenantID, activeOnly, params)
+	}
 	if err != nil {
 		handleServiceError(w, err)
 		return

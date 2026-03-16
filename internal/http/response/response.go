@@ -51,6 +51,11 @@ func Paginated(w http.ResponseWriter, status int, data any, page, perPage, total
 		totalPages++
 	}
 
+	// Ensure nil slices serialize as [] not null
+	if data == nil {
+		data = []struct{}{}
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(paginatedEnvelope{
