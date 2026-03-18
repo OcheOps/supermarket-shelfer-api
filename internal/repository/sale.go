@@ -82,6 +82,20 @@ type DailySummary struct {
 	TotalRevenue float64 `json:"total_revenue"`
 }
 
+func (r *SaleRepository) GetByExternalRef(ctx context.Context, tenantID uuid.UUID, externalRef string) (*domain.Sale, error) {
+	var s domain.Sale
+	err := r.db.QueryRow(ctx,
+		`SELECT id, tenant_id, branch_id, device_id, cashier_id, external_sale_ref, total_amount, payment_method, status, sold_at, created_at
+		 FROM sales WHERE tenant_id = $1 AND external_sale_ref = $2`,
+		tenantID, externalRef,
+	).Scan(&s.ID, &s.TenantID, &s.BranchID, &s.DeviceID, &s.CashierID, &s.ExternalSaleRef,
+		&s.TotalAmount, &s.PaymentMethod, &s.Status, &s.SoldAt, &s.CreatedAt)
+	if err != nil {
+		return nil, types.ErrNotFound
+	}
+	return &s, nil
+}
+
 func (r *SaleRepository) DailySummary(ctx context.Context, tenantID uuid.UUID, from, to time.Time) ([]DailySummary, error) {
 	query := `SELECT DATE(sold_at) as sale_date, COUNT(*) as total_sales, COALESCE(SUM(total_amount), 0) as total_revenue
 		FROM sales WHERE tenant_id = $1 AND sold_at >= $2 AND sold_at < $3

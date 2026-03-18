@@ -33,16 +33,33 @@ func (h *ImportHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
-	filename := header.Filename
-	fileType := "csv"
-	if strings.HasSuffix(strings.ToLower(filename), ".xlsx") {
+	// Sanitize filename — strip path components, limit length
+	filename := sanitizeFilename(header.Filename)
+	if filename == "" {
+		response.Err(w, http.StatusBadRequest, types.CodeBadRequest, "invalid filename")
+		return
+	}
+
+	// Validate file extension
+	lower := strings.ToLower(filename)
+	fileType := ""
+	if strings.HasSuffix(lower, ".csv") {
+		fileType = "csv"
+	} else if strings.HasSuffix(lower, ".xlsx") {
 		fileType = "xlsx"
+	}
+	if fileType == "" {
+		response.Err(w, http.StatusBadRequest, types.CodeBadRequest, "only CSV and XLSX files are supported")
+		return
 	}
 
 	// Parse optional mapping from form field
 	var mapping domain.ColumnMapping
 	if mappingStr := r.FormValue("mapping"); mappingStr != "" {
-		json.Unmarshal([]byte(mappingStr), &mapping)
+		if err := json.Unmarshal([]byte(mappingStr), &mapping); err != nil {
+			response.Err(w, http.StatusBadRequest, types.CodeBadRequest, "invalid mapping JSON")
+			return
+		}
 	}
 
 	tenantID := middleware.TenantIDFromContext(r.Context())

@@ -24,15 +24,14 @@ func (h *TenantHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.Name == "" || req.OwnerName == "" || req.OwnerEmail == "" || req.OwnerPassword == "" {
-		response.Err(w, http.StatusBadRequest, types.CodeBadRequest, "name, owner_name, owner_email, and owner_password are required")
-		return
-	}
-
-	if len(req.OwnerPassword) < 8 {
-		response.Err(w, http.StatusBadRequest, types.CodeBadRequest, "password must be at least 8 characters")
-		return
-	}
+	if !validateRequired(w, "name", req.Name) { return }
+	if !validateRequired(w, "owner_name", req.OwnerName) { return }
+	if !validateRequired(w, "owner_email", req.OwnerEmail) { return }
+	if !validateRequired(w, "owner_password", req.OwnerPassword) { return }
+	if !validateStringLength(w, "name", req.Name, maxNameLen) { return }
+	if !validateStringLength(w, "owner_name", req.OwnerName, maxNameLen) { return }
+	if !validateStringLength(w, "owner_email", req.OwnerEmail, maxEmailLen) { return }
+	if !validatePassword(w, req.OwnerPassword) { return }
 
 	resp, err := h.tenantService.Create(r.Context(), req)
 	if err != nil {

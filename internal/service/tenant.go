@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -13,6 +14,7 @@ import (
 	"github.com/supermarket-shelfer/shelfer-api/internal/platform/id"
 	"github.com/supermarket-shelfer/shelfer-api/internal/platform/timeutil"
 	"github.com/supermarket-shelfer/shelfer-api/internal/repository"
+	"github.com/supermarket-shelfer/shelfer-api/internal/types"
 )
 
 type TenantService struct {
@@ -94,6 +96,9 @@ func (s *TenantService) Create(ctx context.Context, req CreateTenantRequest) (*C
 		}
 
 		if err := txUsers.Create(ctx, &owner); err != nil {
+			if strings.Contains(err.Error(), "duplicate") || strings.Contains(err.Error(), "23505") {
+				return types.ErrConflict
+			}
 			return fmt.Errorf("create owner: %w", err)
 		}
 

@@ -48,6 +48,9 @@ func (s *WhatsAppService) GetSummary(ctx context.Context, tenantID uuid.UUID) (*
 	cfg, _ := s.repo.GetConfig(ctx, tenantID)
 	settings, _ := s.repo.GetReportSettings(ctx, tenantID)
 	recipients, _ := s.repo.ListRecipients(ctx, tenantID)
+	if recipients == nil {
+		recipients = []domain.WhatsAppRecipient{}
+	}
 
 	return &WhatsAppSummary{
 		Config:     cfg,

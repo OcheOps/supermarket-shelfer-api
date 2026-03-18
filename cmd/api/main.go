@@ -94,9 +94,19 @@ func run() error {
 	adminSvc := service.NewAdminService(adminRepo, log)
 	onboardingSvc := service.NewOnboardingService(onboardingRepo, auditSvc, log)
 	importSvc := service.NewImportService(importRepo, productRepo, inventoryRepo, branchRepo, auditSvc, txm, log)
-	waProvider := waprovider.NewNoopProvider()
+	// Select WhatsApp provider based on config
+	var waProvider waprovider.Provider
+	switch cfg.WhatsApp.Provider {
+	case "gowa":
+		waProvider = waprovider.NewGowaProvider(cfg.WhatsApp.GowaBaseURL, cfg.WhatsApp.GowaDeviceID)
+		log.Info("whatsapp provider: gowa", "base_url", cfg.WhatsApp.GowaBaseURL)
+	default:
+		waProvider = waprovider.NewNoopProvider()
+		log.Info("whatsapp provider: noop")
+	}
 	whatsappSvc := service.NewWhatsAppService(whatsappRepo, waProvider, auditSvc, log)
 	insightsSvc := service.NewInsightsService(insightsRepo, log)
+	receiptSvc := service.NewReceiptService(saleRepo, whatsappRepo, waProvider, log)
 
 	h := apphttp.Handlers{
 		Auth:         handlers.NewAuthHandler(authSvc),
@@ -117,6 +127,8 @@ func run() error {
 		Import:       handlers.NewImportHandler(importSvc),
 		WhatsApp:     handlers.NewWhatsAppHandler(whatsappSvc),
 		Insights:     handlers.NewInsightsHandler(insightsSvc),
+		Receipt:      handlers.NewReceiptHandler(receiptSvc),
+		Dev:          handlers.NewDevHandler(waProvider),
 	}
 
 	corsConfig := middleware.CORSConfig{

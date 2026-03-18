@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"path/filepath"
 	"strconv"
+	"strings"
+	"unicode"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -69,4 +72,28 @@ func handleServiceError(w http.ResponseWriter, err error) {
 		}
 		response.Err(w, http.StatusInternalServerError, types.CodeInternalError, "internal server error")
 	}
+}
+
+// sanitizeFilename strips path components and dangerous characters from an upload filename.
+func sanitizeFilename(name string) string {
+	// Strip directory components
+	name = filepath.Base(name)
+	// Replace backslashes (Windows paths)
+	name = strings.ReplaceAll(name, "\\", "/")
+	name = filepath.Base(name)
+	// Remove non-printable characters
+	name = strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) && r != '/' && r != '\\' && r != '\x00' {
+			return r
+		}
+		return -1
+	}, name)
+	// Limit length
+	if len(name) > 255 {
+		name = name[:255]
+	}
+	if name == "." || name == ".." || name == "" {
+		return ""
+	}
+	return name
 }

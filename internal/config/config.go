@@ -9,10 +9,17 @@ import (
 )
 
 type Config struct {
-	App  AppConfig
-	DB   DBConfig
-	JWT  JWTConfig
-	CORS CORSConfig
+	App      AppConfig
+	DB       DBConfig
+	JWT      JWTConfig
+	CORS     CORSConfig
+	WhatsApp WhatsAppConfig
+}
+
+type WhatsAppConfig struct {
+	Provider    string // "noop", "gowa", "meta"
+	GowaBaseURL string
+	GowaDeviceID string
 }
 
 type AppConfig struct {
@@ -84,6 +91,12 @@ func Load() (*Config, error) {
 			AllowedHeaders:   envSliceOrDefault("CORS_ALLOWED_HEADERS", []string{"Accept", "Authorization", "Content-Type", "X-Request-ID"}),
 			AllowCredentials: envOrDefault("CORS_ALLOW_CREDENTIALS", "true") == "true",
 		},
+	}
+
+	cfg.WhatsApp = WhatsAppConfig{
+		Provider:     envOrDefault("WHATSAPP_PROVIDER", "noop"),
+		GowaBaseURL:  envOrDefault("GOWA_BASE_URL", ""),
+		GowaDeviceID: envOrDefault("GOWA_DEVICE_ID", ""),
 	}
 
 	if cfg.JWT.Secret == "" {

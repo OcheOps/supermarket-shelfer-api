@@ -31,14 +31,19 @@ type Handlers struct {
 	Import       *handlers.ImportHandler
 	WhatsApp     *handlers.WhatsAppHandler
 	Insights     *handlers.InsightsHandler
+	Receipt      *handlers.ReceiptHandler
+	Dev          *handlers.DevHandler
 }
 
 func NewRouter(h Handlers, jwtManager *auth.JWTManager, corsConfig middleware.CORSConfig, log *slog.Logger) http.Handler {
 	r := chi.NewRouter()
 
 	publicLimiter := middleware.NewRateLimiter(20, time.Minute)
+	uploadLimiter := middleware.NewRateLimiter(10, time.Minute)
+	sendLimiter := middleware.NewRateLimiter(5, time.Minute)
 
 	r.Use(middleware.RequestID)
+	r.Use(middleware.SecurityHeaders)
 	r.Use(middleware.CORS(corsConfig))
 	r.Use(middleware.Logging(log))
 	r.Use(middleware.Recover(log))
@@ -46,6 +51,9 @@ func NewRouter(h Handlers, jwtManager *auth.JWTManager, corsConfig middleware.CO
 	r.Get("/health", h.Health.Check)
 
 	r.Route("/api/v1", func(r chi.Router) {
+		// Dev endpoints (no auth for testing)
+		r.Post("/dev/test-whatsapp", h.Dev.TestWhatsApp)
+
 		r.Route("/auth", func(r chi.Router) {
 			r.Use(publicLimiter.Middleware())
 			r.Post("/login", h.Auth.Login)
@@ -119,6 +127,9 @@ func NewRouter(h Handlers, jwtManager *auth.JWTManager, corsConfig middleware.CO
 				})
 			})
 
+			// Receipts
+			r.Post("/receipts/send", h.Receipt.Send)
+
 			// Insights
 			r.Get("/search", h.Insights.QuickSearch)
 			r.Get("/insights/low-stock", h.Insights.LowStock)
@@ -136,7 +147,7 @@ func NewRouter(h Handlers, jwtManager *auth.JWTManager, corsConfig middleware.CO
 			// Imports
 			r.Route("/imports", func(r chi.Router) {
 				r.Use(middleware.RequireRole(domain.RoleSuperAdmin, domain.RoleOwner, domain.RoleBranchManager))
-				r.Post("/products", h.Import.Upload)
+				r.With(uploadLimiter.Middleware()).Post("/products", h.Import.Upload)
 				r.Get("/", h.Import.ListJobs)
 				r.Get("/{id}", h.Import.GetJob)
 				r.Get("/{id}/rows", h.Import.GetRows)
@@ -153,7 +164,7 @@ func NewRouter(h Handlers, jwtManager *auth.JWTManager, corsConfig middleware.CO
 				r.Put("/recipients/{id}", h.WhatsApp.UpdateRecipient)
 				r.Patch("/recipients/{id}/deactivate", h.WhatsApp.DeactivateRecipient)
 				r.Put("/report-settings", h.WhatsApp.UpdateReportSettings)
-				r.Post("/test-send", h.WhatsApp.TestSend)
+				r.With(sendLimiter.Middleware()).Post("/test-send", h.WhatsApp.TestSend)
 			})
 
 			// Billing - owner endpoints
