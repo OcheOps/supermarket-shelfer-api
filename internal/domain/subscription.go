@@ -63,14 +63,14 @@ func (s *Subscription) HasFeature(feature string) bool {
 func DefaultSubscription(tier SubscriptionTier) (maxBranches, maxUsers int, features map[string]bool) {
 	switch tier {
 	case TierMultiBranch:
-		return 10, 50, map[string]bool{
+		return 999, 999, map[string]bool{
 			"branch_comparison":   true,
 			"whatsapp_summary":    true,
 			"advanced_reports":    true,
 			"cross_branch_search": true,
 		}
-	default: // single
-		return 1, 5, map[string]bool{
+	default: // single — 1 branch, unlimited users
+		return 1, 999, map[string]bool{
 			"whatsapp_summary": true,
 		}
 	}

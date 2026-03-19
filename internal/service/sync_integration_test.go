@@ -43,7 +43,7 @@ func newSyncService() *service.SyncService {
 	txm := db.NewTxManager(testDB.Pool)
 	syncRepo := repository.NewSyncEventRepository(testDB.Pool)
 	deviceRepo := repository.NewDeviceRepository(testDB.Pool)
-	return service.NewSyncService(syncRepo, deviceRepo, txm, nil, log)
+	return service.NewSyncService(syncRepo, deviceRepo, repository.NewActivityRepository(testDB.Pool), txm, nil, log)
 }
 
 // --- Test 1: sale.created happy path ---

@@ -193,6 +193,7 @@ type UpdateReportSettingsInput struct {
 
 func (s *WhatsAppService) UpdateReportSettings(ctx context.Context, req UpdateReportSettingsInput) (*domain.WhatsAppReportSettings, error) {
 	now := timeutil.Now()
+
 	settings := &domain.WhatsAppReportSettings{
 		ID: id.New(), TenantID: req.TenantID,
 		DailySummaryEnabled: req.DailySummaryEnabled, DailySummaryTime: req.DailySummaryTime,
@@ -252,6 +253,31 @@ func (s *WhatsAppService) TestSend(ctx context.Context, req TestSendInput) (*dom
 
 	s.repo.CreateOutboundMessage(ctx, msg)
 	return msg, nil
+}
+
+// --- Send Summary Now ---
+
+type SendSummaryResult struct {
+	Status  string `json:"status"`
+	Message string `json:"message"`
+	Sent    int    `json:"sent"`
+}
+
+func (s *WhatsAppService) SendSummaryNow(ctx context.Context, tenantID uuid.UUID, summaryText string) (*SendSummaryResult, error) {
+	cfg, _ := s.repo.GetConfig(ctx, tenantID)
+	if cfg == nil || !cfg.Enabled {
+		return &SendSummaryResult{Status: "skipped", Message: "WhatsApp not enabled"}, nil
+	}
+
+	recipients, _ := s.repo.ListRecipients(ctx, tenantID)
+	sent := 0
+	for _, rec := range recipients {
+		if !rec.IsActive || !rec.ReceivesDailySummary { continue }
+		_, err := s.provider.SendText(ctx, rec.PhoneNumber, summaryText)
+		if err == nil { sent++ }
+	}
+
+	return &SendSummaryResult{Status: "sent", Message: fmt.Sprintf("Summary sent to %d recipients", sent), Sent: sent}, nil
 }
 
 // --- Admin ---

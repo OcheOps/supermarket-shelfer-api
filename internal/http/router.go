@@ -33,6 +33,8 @@ type Handlers struct {
 	Insights     *handlers.InsightsHandler
 	Receipt      *handlers.ReceiptHandler
 	Dev          *handlers.DevHandler
+	Activity     *handlers.ActivityHandler
+	Impersonate  *handlers.ImpersonateHandler
 }
 
 func NewRouter(h Handlers, jwtManager *auth.JWTManager, corsConfig middleware.CORSConfig, log *slog.Logger) http.Handler {
@@ -127,6 +129,12 @@ func NewRouter(h Handlers, jwtManager *auth.JWTManager, corsConfig middleware.CO
 				})
 			})
 
+			// Activity log
+			r.Route("/activity", func(r chi.Router) {
+				r.Use(middleware.RequireRole(domain.RoleSuperAdmin, domain.RoleOwner, domain.RoleBranchManager))
+				r.Get("/", h.Activity.List)
+			})
+
 			// Receipts
 			r.Post("/receipts/send", h.Receipt.Send)
 
@@ -165,6 +173,7 @@ func NewRouter(h Handlers, jwtManager *auth.JWTManager, corsConfig middleware.CO
 				r.Patch("/recipients/{id}/deactivate", h.WhatsApp.DeactivateRecipient)
 				r.Put("/report-settings", h.WhatsApp.UpdateReportSettings)
 				r.With(sendLimiter.Middleware()).Post("/test-send", h.WhatsApp.TestSend)
+				r.Post("/send-summary", h.WhatsApp.SendSummaryNow)
 			})
 
 			// Billing - owner endpoints
@@ -193,6 +202,9 @@ func NewRouter(h Handlers, jwtManager *auth.JWTManager, corsConfig middleware.CO
 
 				r.Get("/whatsapp/configs", h.WhatsApp.AdminListConfigs)
 				r.Get("/whatsapp/messages", h.WhatsApp.AdminListMessages)
+
+				// Super admin impersonation (support)
+				r.Post("/impersonate/{tenant_id}/{user_id}", h.Impersonate.LoginAs)
 
 				r.Route("/billing/requests", func(r chi.Router) {
 					r.Get("/", h.Billing.AdminListRequests)

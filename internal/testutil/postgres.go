@@ -79,6 +79,7 @@ func (tdb *TestDB) Teardown(ctx context.Context) {
 func (tdb *TestDB) TruncateAll(ctx context.Context) error {
 	_, err := tdb.Pool.Exec(ctx, `
 		TRUNCATE TABLE
+			activity_logs,
 			outbound_messages,
 			whatsapp_report_settings,
 			whatsapp_recipients,

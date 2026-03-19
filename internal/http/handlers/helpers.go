@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -70,7 +71,14 @@ func handleServiceError(w http.ResponseWriter, err error) {
 			response.ValidationErr(w, ve)
 			return
 		}
-		response.Err(w, http.StatusInternalServerError, types.CodeInternalError, "internal server error")
+		// Log the actual error for debugging but return a friendly message
+		slog.Error("unhandled service error", "error", err.Error())
+		// If the error message is user-friendly (not a stack trace), show it
+		msg := err.Error()
+		if len(msg) > 100 || strings.Contains(msg, "pq:") || strings.Contains(msg, "sql:") {
+			msg = "Something went wrong. Please try again."
+		}
+		response.Err(w, http.StatusInternalServerError, types.CodeInternalError, msg)
 	}
 }
 

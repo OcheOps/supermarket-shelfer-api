@@ -17,9 +17,10 @@ type Config struct {
 }
 
 type WhatsAppConfig struct {
-	Provider    string // "noop", "gowa", "meta"
-	GowaBaseURL string
+	Provider     string // "noop", "gowa", "whapi", "meta"
+	GowaBaseURL  string
 	GowaDeviceID string
+	WhapiToken   string
 }
 
 type AppConfig struct {
@@ -97,6 +98,7 @@ func Load() (*Config, error) {
 		Provider:     envOrDefault("WHATSAPP_PROVIDER", "noop"),
 		GowaBaseURL:  envOrDefault("GOWA_BASE_URL", ""),
 		GowaDeviceID: envOrDefault("GOWA_DEVICE_ID", ""),
+		WhapiToken:   envOrDefault("WHAPI_TOKEN", ""),
 	}
 
 	if cfg.JWT.Secret == "" {

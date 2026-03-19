@@ -24,6 +24,7 @@ type EventPublisher interface {
 type SyncService struct {
 	syncEvents *repository.SyncEventRepository
 	devices    *repository.DeviceRepository
+	activity   *repository.ActivityRepository
 	txm        *db.TxManager
 	publisher  EventPublisher
 	log        *slog.Logger
@@ -32,6 +33,7 @@ type SyncService struct {
 func NewSyncService(
 	syncEvents *repository.SyncEventRepository,
 	devices *repository.DeviceRepository,
+	activity *repository.ActivityRepository,
 	txm *db.TxManager,
 	publisher EventPublisher,
 	log *slog.Logger,
@@ -39,6 +41,7 @@ func NewSyncService(
 	return &SyncService{
 		syncEvents: syncEvents,
 		devices:    devices,
+		activity:   activity,
 		txm:        txm,
 		publisher:  publisher,
 		log:        log,
@@ -153,6 +156,14 @@ func (s *SyncService) processEvent(ctx context.Context, tenantID, branchID, devi
 		_ = s.syncEvents.MarkFailed(ctx, eventID, txErr.Error())
 		s.log.Error("sync event failed", "event_id", input.EventID, "type", input.EventType, "error", txErr)
 		return SyncEventResult{EventID: input.EventID, Status: "failed", Error: txErr.Error()}
+	}
+
+	// Activity log for sales
+	if input.EventType == "sale.created" && s.activity != nil {
+		var p SaleCreatedPayload
+		json.Unmarshal(input.Payload, &p)
+		s.activity.Log(ctx, tenantID, p.CashierID, "", "cashier", "sale_created",
+			fmt.Sprintf("Sale %s — ₦%.0f", p.ExternalSaleRef, p.TotalAmount))
 	}
 
 	// Publish to SSE after successful commit

@@ -68,7 +68,7 @@ func TestMain(m *testing.M) {
 	inventorySvc := service.NewInventoryService(repository.NewInventoryRepository(pool), txm, auditSvc, testLog)
 	saleSvc := service.NewSaleService(repository.NewSaleRepository(pool), testLog)
 	subscriptionSvc := service.NewSubscriptionService(repository.NewSubscriptionRepository(pool), auditSvc, testLog)
-	syncSvc := service.NewSyncService(repository.NewSyncEventRepository(pool), repository.NewDeviceRepository(pool), txm, nil, testLog)
+	syncSvc := service.NewSyncService(repository.NewSyncEventRepository(pool), repository.NewDeviceRepository(pool), repository.NewActivityRepository(pool), txm, nil, testLog)
 
 	h := apphttp.Handlers{
 		Auth:         handlers.NewAuthHandler(authSvc),
@@ -87,7 +87,7 @@ func TestMain(m *testing.M) {
 		Admin:        handlers.NewAdminHandler(service.NewAdminService(repository.NewAdminRepository(pool), testLog)),
 		Onboarding:   handlers.NewOnboardingHandler(service.NewOnboardingService(repository.NewOnboardingRepository(pool), auditSvc, testLog)),
 		Import:       handlers.NewImportHandler(service.NewImportService(repository.NewImportJobRepository(pool), repository.NewProductRepository(pool), repository.NewInventoryRepository(pool), repository.NewBranchRepository(pool), auditSvc, txm, testLog)),
-		WhatsApp:     handlers.NewWhatsAppHandler(service.NewWhatsAppService(repository.NewWhatsAppRepository(pool), waprovider.NewNoopProvider(), auditSvc, testLog)),
+		WhatsApp:     handlers.NewWhatsAppHandler(service.NewWhatsAppService(repository.NewWhatsAppRepository(pool), waprovider.NewNoopProvider(), auditSvc, testLog), service.NewSaleService(repository.NewSaleRepository(pool), testLog)),
 	}
 
 	corsConfig := middleware.CORSConfig{

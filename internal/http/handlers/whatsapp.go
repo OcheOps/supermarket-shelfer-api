@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/supermarket-shelfer/shelfer-api/internal/http/middleware"
@@ -11,11 +13,12 @@ import (
 )
 
 type WhatsAppHandler struct {
-	wa *service.WhatsAppService
+	wa    *service.WhatsAppService
+	sales *service.SaleService
 }
 
-func NewWhatsAppHandler(wa *service.WhatsAppService) *WhatsAppHandler {
-	return &WhatsAppHandler{wa: wa}
+func NewWhatsAppHandler(wa *service.WhatsAppService, sales *service.SaleService) *WhatsAppHandler {
+	return &WhatsAppHandler{wa: wa, sales: sales}
 }
 
 func (h *WhatsAppHandler) GetConfig(w http.ResponseWriter, r *http.Request) {
@@ -160,6 +163,33 @@ func (h *WhatsAppHandler) TestSend(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response.JSON(w, http.StatusOK, msg)
+}
+
+func (h *WhatsAppHandler) SendSummaryNow(w http.ResponseWriter, r *http.Request) {
+	tenantID := middleware.TenantIDFromContext(r.Context())
+
+	// Get today's actual sales data
+	now := time.Now().UTC()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	tomorrow := today.Add(24 * time.Hour)
+
+	summary, _ := h.sales.DailySummary(r.Context(), tenantID, today, tomorrow)
+	totalSales := 0
+	totalRevenue := 0.0
+	if len(summary) > 0 {
+		totalSales = summary[0].TotalSales
+		totalRevenue = summary[0].TotalRevenue
+	}
+
+	msg := fmt.Sprintf("📊 Daily Sales Summary\n\n💰 Revenue: ₦%.0f\n🛒 Transactions: %d\n📅 %s\n\n— Shelfer OS",
+		totalRevenue, totalSales, today.Format("Mon, 02 Jan 2006"))
+
+	result, err := h.wa.SendSummaryNow(r.Context(), tenantID, msg)
+	if err != nil {
+		handleServiceError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, result)
 }
 
 // --- Admin ---

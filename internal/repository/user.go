@@ -21,11 +21,11 @@ func NewUserRepository(d db.DBTX) *UserRepository {
 }
 
 func (r *UserRepository) Create(ctx context.Context, user *domain.User) error {
-	query := `INSERT INTO users (id, tenant_id, name, email, password_hash, role, is_active, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`
+	query := `INSERT INTO users (id, tenant_id, branch_id, name, email, password_hash, role, is_active, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`
 
 	_, err := r.db.Exec(ctx, query,
-		user.ID, user.TenantID, user.Name, user.Email, user.PasswordHash,
+		user.ID, user.TenantID, user.BranchID, user.Name, user.Email, user.PasswordHash,
 		user.Role, user.IsActive, user.CreatedAt, user.UpdatedAt,
 	)
 	if err != nil {
@@ -35,14 +35,14 @@ func (r *UserRepository) Create(ctx context.Context, user *domain.User) error {
 }
 
 func (r *UserRepository) GetByID(ctx context.Context, tenantID, userID uuid.UUID) (*domain.User, error) {
-	query := `SELECT id, tenant_id, name, email, password_hash, role, is_active, created_at, updated_at
+	query := `SELECT id, tenant_id, branch_id, name, email, password_hash, role, is_active, created_at, updated_at
 		FROM users WHERE id = $1 AND tenant_id = $2`
 
 	return r.scanUser(r.db.QueryRow(ctx, query, userID, tenantID))
 }
 
 func (r *UserRepository) GetByEmail(ctx context.Context, email string) (*domain.User, error) {
-	query := `SELECT id, tenant_id, name, email, password_hash, role, is_active, created_at, updated_at
+	query := `SELECT id, tenant_id, branch_id, name, email, password_hash, role, is_active, created_at, updated_at
 		FROM users WHERE email = $1`
 
 	return r.scanUser(r.db.QueryRow(ctx, query, email))
@@ -59,7 +59,7 @@ func (r *UserRepository) ListByTenant(ctx context.Context, tenantID uuid.UUID, a
 		return nil, 0, fmt.Errorf("count users: %w", err)
 	}
 
-	query := `SELECT id, tenant_id, name, email, password_hash, role, is_active, created_at, updated_at
+	query := `SELECT id, tenant_id, branch_id, name, email, password_hash, role, is_active, created_at, updated_at
 		FROM users ` + filter + ` ORDER BY created_at DESC LIMIT $2 OFFSET $3`
 
 	rows, err := r.db.Query(ctx, query, tenantID, params.Limit(), params.Offset())
@@ -71,7 +71,7 @@ func (r *UserRepository) ListByTenant(ctx context.Context, tenantID uuid.UUID, a
 	var users []domain.User
 	for rows.Next() {
 		var u domain.User
-		if err := rows.Scan(&u.ID, &u.TenantID, &u.Name, &u.Email, &u.PasswordHash,
+		if err := rows.Scan(&u.ID, &u.TenantID, &u.BranchID, &u.Name, &u.Email, &u.PasswordHash,
 			&u.Role, &u.IsActive, &u.CreatedAt, &u.UpdatedAt); err != nil {
 			return nil, 0, fmt.Errorf("scan user: %w", err)
 		}
@@ -125,7 +125,7 @@ func (r *UserRepository) Deactivate(ctx context.Context, tenantID, userID uuid.U
 
 func (r *UserRepository) scanUser(row pgx.Row) (*domain.User, error) {
 	var u domain.User
-	err := row.Scan(&u.ID, &u.TenantID, &u.Name, &u.Email, &u.PasswordHash,
+	err := row.Scan(&u.ID, &u.TenantID, &u.BranchID, &u.Name, &u.Email, &u.PasswordHash,
 		&u.Role, &u.IsActive, &u.CreatedAt, &u.UpdatedAt)
 	if err != nil {
 		if err == pgx.ErrNoRows {

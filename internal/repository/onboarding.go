@@ -157,6 +157,7 @@ type TenantFacts struct {
 	HasOpeningStock    bool
 	CashierCount       int
 	DeviceCount        int
+	HasWhatsApp        bool
 }
 
 func (r *OnboardingRepository) GetTenantFacts(ctx context.Context, tenantID uuid.UUID) (*TenantFacts, error) {
@@ -168,6 +169,7 @@ func (r *OnboardingRepository) GetTenantFacts(ctx context.Context, tenantID uuid
 	r.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM branch_inventory WHERE tenant_id = $1 AND quantity_on_hand > 0)`, tenantID).Scan(&f.HasOpeningStock)
 	r.db.QueryRow(ctx, `SELECT COUNT(*) FROM users WHERE tenant_id = $1 AND is_active = true AND role = 'cashier'`, tenantID).Scan(&f.CashierCount)
 	r.db.QueryRow(ctx, `SELECT COUNT(*) FROM devices WHERE tenant_id = $1 AND is_active = true`, tenantID).Scan(&f.DeviceCount)
+	r.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM whatsapp_configs WHERE tenant_id = $1 AND enabled = true)`, tenantID).Scan(&f.HasWhatsApp)
 
 	return f, nil
 }

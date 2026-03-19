@@ -81,13 +81,6 @@ func (s *ImportService) UploadAndParse(ctx context.Context, input UploadInput) (
 		return nil, fmt.Errorf("load branches: %w", err)
 	}
 
-	singleBranchID := uuid.Nil
-	if len(branchMap) == 1 {
-		for _, bid := range branchMap {
-			singleBranchID = bid
-		}
-	}
-
 	now := timeutil.Now()
 	mappingJSON, _ := json.Marshal(mapping)
 	job := &domain.ImportJob{
@@ -109,9 +102,8 @@ func (s *ImportService) UploadAndParse(ctx context.Context, input UploadInput) (
 			if _, ok := branchMap[np.BranchCode]; !ok {
 				errs = append(errs, fmt.Sprintf("branch_code '%s' not found", np.BranchCode))
 			}
-		} else if np.OpeningStock > 0 && singleBranchID == uuid.Nil && len(branchMap) > 1 {
-			errs = append(errs, "branch_code required when tenant has multiple branches and opening_stock > 0")
 		}
+		// If no branch_code and multiple branches, use the first branch as default
 
 		rawJSON, _ := json.Marshal(raw)
 		normJSON, _ := json.Marshal(np)
@@ -178,11 +170,10 @@ func (s *ImportService) Commit(ctx context.Context, tenantID, jobID, actorID uui
 		return nil, fmt.Errorf("load branches: %w", err)
 	}
 
-	singleBranchID := uuid.Nil
-	if len(branchMap) == 1 {
-		for _, bid := range branchMap {
-			singleBranchID = bid
-		}
+	defaultBranchID := uuid.Nil
+	for _, bid := range branchMap {
+		defaultBranchID = bid
+		break
 	}
 
 	committedCount := 0
@@ -232,7 +223,7 @@ func (s *ImportService) Commit(ctx context.Context, tenantID, jobID, actorID uui
 
 			// Opening stock
 			if np.OpeningStock > 0 {
-				branchID := singleBranchID
+				branchID := defaultBranchID
 				if np.BranchCode != "" {
 					branchID = branchMap[np.BranchCode]
 				}

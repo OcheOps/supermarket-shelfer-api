@@ -28,9 +28,13 @@ func (r *InventoryRepository) ListByBranch(ctx context.Context, tenantID, branch
 		return nil, 0, fmt.Errorf("count inventory: %w", err)
 	}
 
-	query := `SELECT id, tenant_id, branch_id, product_id, quantity_on_hand, updated_at
-		FROM branch_inventory WHERE tenant_id = $1 AND branch_id = $2
-		ORDER BY updated_at DESC LIMIT $3 OFFSET $4`
+	query := `SELECT bi.id, bi.tenant_id, bi.branch_id, bi.product_id,
+			COALESCE(p.name, ''), COALESCE(p.sku, ''),
+			bi.quantity_on_hand, COALESCE(p.reorder_level, 0), bi.updated_at
+		FROM branch_inventory bi
+		LEFT JOIN products p ON p.id = bi.product_id
+		WHERE bi.tenant_id = $1 AND bi.branch_id = $2
+		ORDER BY p.name ASC LIMIT $3 OFFSET $4`
 
 	rows, err := r.db.Query(ctx, query, tenantID, branchID, params.Limit(), params.Offset())
 	if err != nil {
@@ -42,7 +46,8 @@ func (r *InventoryRepository) ListByBranch(ctx context.Context, tenantID, branch
 	for rows.Next() {
 		var inv domain.BranchInventory
 		if err := rows.Scan(&inv.ID, &inv.TenantID, &inv.BranchID, &inv.ProductID,
-			&inv.QuantityOnHand, &inv.UpdatedAt); err != nil {
+			&inv.ProductName, &inv.ProductSKU,
+			&inv.QuantityOnHand, &inv.ReorderLevel, &inv.UpdatedAt); err != nil {
 			return nil, 0, fmt.Errorf("scan inventory: %w", err)
 		}
 		items = append(items, inv)

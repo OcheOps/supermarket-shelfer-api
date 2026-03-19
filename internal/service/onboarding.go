@@ -140,7 +140,7 @@ func (s *OnboardingService) Recalculate(ctx context.Context, tenantID uuid.UUID)
 		{domain.ItemAddProducts, facts.ProductCount > 0},
 		{domain.ItemOpeningStock, facts.HasOpeningStock},
 		{domain.ItemAddCashier, facts.CashierCount > 0},
-		{domain.ItemEnableWhatsApp, false}, // WhatsApp module not yet implemented
+		{domain.ItemEnableWhatsApp, facts.HasWhatsApp},
 		{domain.ItemRegisterDevice, facts.DeviceCount > 0},
 	}
 

@@ -93,16 +93,16 @@ func (r *InsightsRepository) GetLowStock(ctx context.Context, tenantID uuid.UUID
 	r.db.QueryRow(ctx,
 		`SELECT COUNT(*) FROM branch_inventory bi
 		 JOIN products p ON p.id = bi.product_id
-		 WHERE bi.tenant_id = $1 AND p.reorder_level > 0 AND bi.quantity_on_hand <= p.reorder_level`,
+		 WHERE bi.tenant_id = $1 AND bi.quantity_on_hand <= 10`,
 		tenantID,
 	).Scan(&total)
 
 	rows, err := r.db.Query(ctx,
-		`SELECT p.id, p.name, p.sku, bi.branch_id, b.name, bi.quantity_on_hand, p.reorder_level
+		`SELECT p.id, p.name, p.sku, bi.branch_id, b.name, bi.quantity_on_hand, COALESCE(p.reorder_level, 10)
 		 FROM branch_inventory bi
 		 JOIN products p ON p.id = bi.product_id
 		 JOIN branches b ON b.id = bi.branch_id
-		 WHERE bi.tenant_id = $1 AND p.reorder_level > 0 AND bi.quantity_on_hand <= p.reorder_level
+		 WHERE bi.tenant_id = $1 AND bi.quantity_on_hand <= 10
 		 ORDER BY bi.quantity_on_hand ASC LIMIT $2 OFFSET $3`,
 		tenantID, params.Limit(), params.Offset(),
 	)

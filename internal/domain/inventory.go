@@ -11,7 +11,10 @@ type BranchInventory struct {
 	TenantID       uuid.UUID `json:"tenant_id"`
 	BranchID       uuid.UUID `json:"branch_id"`
 	ProductID      uuid.UUID `json:"product_id"`
+	ProductName    string    `json:"product_name"`
+	ProductSKU     string    `json:"product_sku"`
 	QuantityOnHand int       `json:"quantity_on_hand"`
+	ReorderLevel   int       `json:"reorder_level"`
 	UpdatedAt      time.Time `json:"updated_at"`
 }
 

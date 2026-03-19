@@ -32,6 +32,7 @@ type CreateUserRequest struct {
 	Email    string      `json:"email"`
 	Password string      `json:"password"`
 	Role     domain.Role `json:"role"`
+	BranchID *uuid.UUID  `json:"branch_id"`
 }
 
 func (s *UserService) Create(ctx context.Context, req CreateUserRequest) (*domain.User, error) {
@@ -58,6 +59,7 @@ func (s *UserService) Create(ctx context.Context, req CreateUserRequest) (*domai
 	user := &domain.User{
 		ID:           id.New(),
 		TenantID:     req.TenantID,
+		BranchID:     req.BranchID,
 		Name:         req.Name,
 		Email:        req.Email,
 		PasswordHash: passwordHash,

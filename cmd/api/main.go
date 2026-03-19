@@ -77,9 +77,11 @@ func run() error {
 	whatsappRepo := repository.NewWhatsAppRepository(pool)
 	insightsRepo := repository.NewInsightsRepository(pool)
 
+	activityRepo := repository.NewActivityRepository(pool)
+
 	// Services
 	auditSvc := service.NewAuditService(auditRepo, log)
-	authSvc := service.NewAuthService(userRepo, refreshTokenRepo, jwtManager, log)
+	authSvc := service.NewAuthService(userRepo, refreshTokenRepo, activityRepo, jwtManager, log)
 	tenantSvc := service.NewTenantService(tenantRepo, subscriptionRepo, userRepo, auditSvc, txm, log)
 	userSvc := service.NewUserService(userRepo, subscriptionRepo, auditSvc, log)
 	branchSvc := service.NewBranchService(branchRepo, subscriptionRepo, auditSvc, log)
@@ -89,7 +91,7 @@ func run() error {
 	saleSvc := service.NewSaleService(saleRepo, log)
 	subscriptionSvc := service.NewSubscriptionService(subscriptionRepo, auditSvc, log)
 	sseBroker := sse.NewBroker()
-	syncSvc := service.NewSyncService(syncEventRepo, deviceRepo, txm, sseBroker, log)
+	syncSvc := service.NewSyncService(syncEventRepo, deviceRepo, activityRepo, txm, sseBroker, log)
 	billingSvc := service.NewBillingService(paymentRequestRepo, subscriptionRepo, auditSvc, txm, log)
 	adminSvc := service.NewAdminService(adminRepo, log)
 	onboardingSvc := service.NewOnboardingService(onboardingRepo, auditSvc, log)
@@ -100,6 +102,9 @@ func run() error {
 	case "gowa":
 		waProvider = waprovider.NewGowaProvider(cfg.WhatsApp.GowaBaseURL, cfg.WhatsApp.GowaDeviceID)
 		log.Info("whatsapp provider: gowa", "base_url", cfg.WhatsApp.GowaBaseURL)
+	case "whapi":
+		waProvider = waprovider.NewWhapiProvider(cfg.WhatsApp.WhapiToken)
+		log.Info("whatsapp provider: whapi")
 	default:
 		waProvider = waprovider.NewNoopProvider()
 		log.Info("whatsapp provider: noop")
@@ -125,10 +130,12 @@ func run() error {
 		Admin:        handlers.NewAdminHandler(adminSvc),
 		Onboarding:   handlers.NewOnboardingHandler(onboardingSvc),
 		Import:       handlers.NewImportHandler(importSvc),
-		WhatsApp:     handlers.NewWhatsAppHandler(whatsappSvc),
+		WhatsApp:     handlers.NewWhatsAppHandler(whatsappSvc, saleSvc),
 		Insights:     handlers.NewInsightsHandler(insightsSvc),
 		Receipt:      handlers.NewReceiptHandler(receiptSvc),
 		Dev:          handlers.NewDevHandler(waProvider),
+		Activity:     handlers.NewActivityHandler(activityRepo),
+		Impersonate:  handlers.NewImpersonateHandler(userRepo, jwtManager),
 	}
 
 	corsConfig := middleware.CORSConfig{

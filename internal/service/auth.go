@@ -17,12 +17,13 @@ import (
 type AuthService struct {
 	users         *repository.UserRepository
 	refreshTokens *repository.RefreshTokenRepository
+	activity      *repository.ActivityRepository
 	jwt           *auth.JWTManager
 	log           *slog.Logger
 }
 
-func NewAuthService(users *repository.UserRepository, refreshTokens *repository.RefreshTokenRepository, jwt *auth.JWTManager, log *slog.Logger) *AuthService {
-	return &AuthService{users: users, refreshTokens: refreshTokens, jwt: jwt, log: log}
+func NewAuthService(users *repository.UserRepository, refreshTokens *repository.RefreshTokenRepository, activity *repository.ActivityRepository, jwt *auth.JWTManager, log *slog.Logger) *AuthService {
+	return &AuthService{users: users, refreshTokens: refreshTokens, activity: activity, jwt: jwt, log: log}
 }
 
 type LoginRequest struct {
@@ -60,6 +61,11 @@ func (s *AuthService) Login(ctx context.Context, req LoginRequest) (*LoginRespon
 	}
 
 	s.log.Info("user logged in", "user_id", user.ID, "tenant_id", user.TenantID)
+
+	// Activity log
+	if s.activity != nil {
+		s.activity.Log(ctx, user.TenantID, user.ID, user.Name, string(user.Role), "login", "User logged in")
+	}
 
 	return &LoginResponse{
 		AccessToken:  pair.AccessToken,
